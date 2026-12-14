@@ -1,6 +1,9 @@
 import Foundation
+import GutSW
+import KrnlSW
+import FrnlSW
 
-public enum FloksStatusTone: String, Equatable, Sendable {
+public enum class FloksStatusTone: String, Equatable, Sendable {
     case neutral
     case info
     case success
@@ -98,6 +101,14 @@ public enum RichMessageSanitizer {
     public static func toSafeHtmlBlock(_ rawHtml: String) -> RichMessageBlock {
         .html(sanitizedHtml: sanitizeHtml(rawHtml))
     }
+
+    public static func toSafeHtmlBlockResult(_ rawHtml: String) -> GutResult<RichMessageBlock> {
+        let cleaned = sanitizeHtml(rawHtml)
+        if GutStrings.isBlankOrEmpty(cleaned) {
+            return .err(GutError(code: "EMPTY_HTML", message: "Sanitized HTML content is empty"))
+        }
+        return .ok(.html(sanitizedHtml: cleaned))
+    }
 }
 
 public struct AppUpdateBannerModel: Equatable, Sendable {
@@ -119,5 +130,107 @@ public struct AppUpdateBannerModel: Equatable, Sendable {
         self.downloadUrl = downloadUrl
         self.mandatory = mandatory
         self.ctaLabel = ctaLabel
+    }
+
+    public static func fromRelease(
+        currentVersion: String,
+        latestVersion: String,
+        downloadUrl: String,
+        mandatory: Bool = false,
+        ctaLabel: String = "Update Now"
+    ) -> GutResult<AppUpdateBannerModel> {
+        switch Semver.parse(currentVersion) {
+        case .err(let err):
+            return .err(err)
+        case .ok(let parsedCurrent):
+            switch Semver.parse(latestVersion) {
+            case .err(let err):
+                return .err(err)
+            case .ok(let parsedLatest):
+                switch UrlValidator.validateHttps(downloadUrl) {
+                case .err(let err):
+                    return .err(err)
+                case .ok(let safeUrl):
+                    switch GutStrings.requireNonBlank(ctaLabel, field: "ctaLabel") {
+                    case .err(let err):
+                        return .err(err)
+                    case .ok(let safeCta):
+                        return .ok(AppUpdateBannerModel(
+                            currentVersion: parsedCurrent.description,
+                            latestVersion: parsedLatest.description,
+                            downloadUrl: safeUrl,
+                            mandatory: mandatory,
+                            ctaLabel: safeCta
+                        ))
+                    }
+                }
+            }
+        }
+    }
+}
+
+public struct FloksSurfaceModel: Equatable, Sendable {
+    public let scope: FrnlScope
+    public let statusBadge: FloksStatusBadgeModel
+    public let authGate: LuthAuthGateModel
+    public let updateBannerState: ComponentState<AppUpdateBannerModel>
+
+    public init(
+        scope: FrnlScope,
+        statusBadge: FloksStatusBadgeModel,
+        authGate: LuthAuthGateModel,
+        updateBannerState: ComponentState<AppUpdateBannerModel> = .idle
+    ) {
+        self.scope = scope
+        self.statusBadge = statusBadge
+        self.authGate = authGate
+        self.updateBannerState = updateBannerState
+    }
+}
+
+public final class FloksUiCoordinator {
+    private let telemetry: TelemetryController?
+
+    public init(telemetry: TelemetryController? = nil) {
+        self.telemetry = telemetry
+    }
+
+    public func buildSurface(
+        scopeId: String,
+        tokens: FrnlThemeTokens = .defaultDark,
+        statusBadge: FloksStatusBadgeModel,
+        authGate: LuthAuthGateModel,
+        updateBannerState: ComponentState<AppUpdateBannerModel> = .idle
+    ) -> GutResult<FloksSurfaceModel> {
+        if GutStrings.isBlankOrEmpty(scopeId) {
+            return .err(GutError(code: "INVALID_SCOPE_ID", message: "Surface scope ID must not be blank"))
+        }
+        let surface = FloksSurfaceModel(
+            scope: FrnlScope(id: scopeId, tokens: tokens),
+            statusBadge: statusBadge,
+            authGate: authGate,
+            updateBannerState: updateBannerState
+        )
+        telemetry?.record(
+            event: "floks.surface.rendered",
+            requiredLevel: .standard,
+            attributes: [
+                "scopeId": scopeId,
+                "authenticated": authGate.isAuthenticated ? "true" : "false"
+            ]
+        )
+        return .ok(surface)
+    }
+
+    public func recordButtonAction(_ button: FloksButtonModel) {
+        guard button.enabled else { return }
+        telemetry?.record(
+            event: "floks.button.clicked",
+            requiredLevel: .standard,
+            attributes: [
+                "buttonId": button.id,
+                "variant": button.variant.rawValue
+            ]
+        )
     }
 }
