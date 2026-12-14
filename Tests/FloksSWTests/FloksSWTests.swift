@@ -22,7 +22,12 @@ final class FloksSWTests: XCTestCase {
         }
 
         let okResult = RichMessageSanitizer.toSafeHtmlBlockResult("<p>Hello</p>")
-        XCTAssertEqual(okResult, .ok(.html(sanitizedHtml: "<p>Hello</p>")))
+        switch okResult {
+        case .ok(let block):
+            XCTAssertEqual(block, .html(sanitizedHtml: "<p>Hello</p>"))
+        case .err(let err):
+            XCTFail("Unexpected error: \(err)")
+        }
     }
 
     func testUiModelsAndAppUpdateBannerFromRelease() {
@@ -59,27 +64,27 @@ final class FloksSWTests: XCTestCase {
     }
 
     func testFloksUiCoordinatorWithTelemetryAndFrnl() {
-        let telemetry = TelemetryController(level: .standard)
+        let telemetry = TelemetryController(initialLevel: .standard)
         let coordinator = FloksUiCoordinator(telemetry: telemetry)
         let badge = FloksStatusBadgeModel(label: "Ready", tone: .info)
         let gate = LuthAuthGateModel(title: "Workspace", subtitle: "Active", isAuthenticated: true, accountLabel: "user@example.com")
 
         let surfaceResult = coordinator.buildSurface(
             scopeId: "main-shell",
-            tokens: .defaultLight,
+            tokens: FrnlThemeTokens.defaultLight,
             statusBadge: badge,
             authGate: gate,
-            updateBannerState: .idle
+            updateBannerState: ComponentState<AppUpdateBannerModel>.idle
         )
         switch surfaceResult {
         case .ok(let surface):
             XCTAssertEqual(surface.scope.id, "main-shell")
-            XCTAssertEqual(surface.scope.tokens, .defaultLight)
+            XCTAssertEqual(surface.scope.tokens, FrnlThemeTokens.defaultLight)
         case .err(let err):
             XCTFail("Unexpected error: \(err)")
         }
 
         coordinator.recordButtonAction(FloksButtonModel(id: "btn-sync", label: "Sync"))
-        XCTAssertEqual(telemetry.events().count, 2)
+        XCTAssertEqual(telemetry.records().count, 2)
     }
 }
