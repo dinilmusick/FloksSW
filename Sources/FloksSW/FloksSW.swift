@@ -151,25 +151,23 @@ public struct AppUpdateBannerModel: Equatable, Sendable {
                 case .err(let err):
                     return .err(err)
                 case .ok(let safeUrl):
-                    switch GutStrings.requireNonBlank(ctaLabel, field: "ctaLabel") {
-                    case .err(let err):
-                        return .err(err)
-                    case .ok(let safeCta):
-                        return .ok(AppUpdateBannerModel(
-                            currentVersion: parsedCurrent.description,
-                            latestVersion: parsedLatest.description,
-                            downloadUrl: safeUrl,
-                            mandatory: mandatory,
-                            ctaLabel: safeCta
-                        ))
+                    if GutStrings.isBlankOrEmpty(ctaLabel) {
+                        return .err(GutError(code: "EMPTY_CTA_LABEL", message: "ctaLabel must not be blank"))
                     }
+                    return .ok(AppUpdateBannerModel(
+                        currentVersion: parsedCurrent.description,
+                        latestVersion: parsedLatest.description,
+                        downloadUrl: safeUrl,
+                        mandatory: mandatory,
+                        ctaLabel: ctaLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+                    ))
                 }
             }
         }
     }
 }
 
-public struct FloksSurfaceModel: Equatable, Sendable {
+public struct FloksSurfaceModel: Sendable {
     public let scope: FrnlScope
     public let statusBadge: FloksStatusBadgeModel
     public let authGate: LuthAuthGateModel
