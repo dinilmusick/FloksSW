@@ -3,7 +3,7 @@ import GutSW
 import KrnlSW
 import FrnlSW
 
-public enum class FloksStatusTone: String, Equatable, Sendable {
+public enum FloksStatusTone: String, Equatable, Sendable {
     case neutral
     case info
     case success
